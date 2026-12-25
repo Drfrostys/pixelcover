@@ -27,8 +27,11 @@ import type {
   Point,
   ViewMode,
 } from './core/types';
-import { TRANSLATIONS } from './i18n';
+import { TRANSLATIONS, type Translations } from './i18n';
 import { icons } from './ui/icons';
+
+type LocalizedMessage = (t: Translations) => string;
+const coversChangedAlert: LocalizedMessage = (t) => t.exportChanged;
 
 type DragSession =
   | {
@@ -84,6 +87,9 @@ export class PixelCoverApp {
   private inspectorCollapsed = false;
   private demoHintDismissed = false;
 
+  private pendingLoad: symbol | null = null;
+  private activeAlert: LocalizedMessage | null = null;
+  private lastAnnouncement: LocalizedMessage | null = null;
   private source: LoadedImageSource | null = null;
   private sourceCanvas: HTMLCanvasElement | null = null;
   private previewObjectUrl: string | null = null;
@@ -206,7 +212,7 @@ export class PixelCoverApp {
 
     this.root.innerHTML = `
       <div class="app-shell">
-        <header class="toolbar" role="toolbar" aria-label="PixelCover controls">
+        <header class="toolbar" role="toolbar" data-i18n-aria="toolbarLabel" aria-label="${t.toolbarLabel}">
           <div class="toolbar-group">
             <div class="brand">
               <span class="brand-mark">${icons.shield}</span>
@@ -252,14 +258,14 @@ export class PixelCoverApp {
           </div>
 
           <div class="toolbar-group">
-            <div class="segmented" role="group" aria-label="Zoom">
+            <div class="segmented" role="group" data-i18n-aria="zoomLabel" aria-label="${t.zoomLabel}">
               <button id="pc-zoom-out" class="btn btn-ghost btn-compact" type="button" aria-label="${t.zoomOut}">${icons.zoomOut}</button>
               <button id="pc-zoom-fit" class="segmented-btn" type="button" aria-pressed="${this.zoomMode === 'fit'}">${t.zoomFit}</button>
               <button id="pc-zoom-100" class="segmented-btn" type="button" aria-pressed="${this.zoomMode === 'manual' && this.zoomScale === 1}">${t.zoomActual}</button>
               <button id="pc-zoom-in" class="btn btn-ghost btn-compact" type="button" aria-label="${t.zoomIn}">${icons.zoomIn}</button>
             </div>
 
-            <div class="segmented" role="group" aria-label="View mode">
+            <div class="segmented" role="group" data-i18n-aria="viewLabel" aria-label="${t.viewLabel}">
               <button id="pc-view-original" class="segmented-btn" type="button" aria-pressed="${this.viewMode === 'editor'}" data-i18n="viewOriginal">${t.viewOriginal}</button>
               <button id="pc-view-compare" class="segmented-btn is-compare" type="button" aria-pressed="${this.viewMode === 'compare'}">
                 ${icons.compare}<span data-i18n="viewCompare">${t.viewCompare}</span>
@@ -271,10 +277,10 @@ export class PixelCoverApp {
               ${icons.sliders}<span data-i18n="inspectorToggle">${t.inspectorToggle}</span>
             </button>
 
-            <div class="segmented" role="group" aria-label="Language">
-              <button id="pc-lang-en" class="segmented-btn" type="button" aria-pressed="${this.lang === 'en'}" aria-label="English">EN</button>
-              <button id="pc-lang-fr" class="segmented-btn" type="button" aria-pressed="${this.lang === 'fr'}" aria-label="Français">FR</button>
-              <button id="pc-lang-ar" class="segmented-btn" type="button" aria-pressed="${this.lang === 'ar'}" aria-label="العربية">عربي</button>
+            <div class="segmented" role="group" data-i18n-aria="languageLabel" aria-label="${t.languageLabel}">
+              <button id="pc-lang-en" lang="en" class="segmented-btn" type="button" aria-pressed="${this.lang === 'en'}" aria-label="English">EN</button>
+              <button id="pc-lang-fr" lang="fr" class="segmented-btn" type="button" aria-pressed="${this.lang === 'fr'}" aria-label="Français">FR</button>
+              <button id="pc-lang-ar" lang="ar" class="segmented-btn" type="button" aria-pressed="${this.lang === 'ar'}" aria-label="العربية">عربي</button>
             </div>
 
             <button id="pc-export" class="btn btn-primary" type="button">
@@ -285,13 +291,13 @@ export class PixelCoverApp {
 
         <div id="pc-alert" class="alert-banner" role="alert" hidden>
           <span id="pc-alert-text"></span>
-          <button id="pc-alert-close" class="btn btn-compact" type="button" aria-label="Dismiss">×</button>
+          <button id="pc-alert-close" class="btn btn-compact" type="button" data-i18n-aria="dismissAlert" aria-label="${t.dismissAlert}">×</button>
         </div>
 
         <div id="pc-live" class="sr-only" aria-live="polite"></div>
 
         <main class="workspace">
-          <section class="stage-column" aria-label="Redaction stage">
+          <section class="stage-column" data-i18n-aria="stageLabel" aria-label="${t.stageLabel}">
             <div class="stage-bar">
               <div id="pc-view-pill" class="view-pill">
                 <span class="view-dot" aria-hidden="true"></span>
@@ -307,7 +313,7 @@ export class PixelCoverApp {
               </div>
               <div class="demo-banner-actions">
                 <button id="pc-demo-compare-btn" class="btn" type="button">${icons.compare}<span data-i18n="demoCompareBtn">${t.demoCompareBtn}</span></button>
-                <button id="pc-demo-dismiss" class="btn btn-compact" type="button" aria-label="Dismiss hint">×</button>
+                <button id="pc-demo-dismiss" class="btn btn-compact" type="button" data-i18n-aria="dismissHint" aria-label="${t.dismissHint}">×</button>
               </div>
             </div>
 
@@ -748,6 +754,8 @@ export class PixelCoverApp {
     const t = this.t();
     document.documentElement.lang = this.lang;
     document.documentElement.dir = t.dir;
+    this.alertText.textContent = this.activeAlert?.(t) ?? '';
+    this.liveRegion.textContent = this.lastAnnouncement?.(t) ?? '';
 
     this.root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
       const key = el.dataset.i18n as keyof typeof t;
@@ -783,18 +791,21 @@ export class PixelCoverApp {
     this.addColorSelect.options[1]!.textContent = t.white;
   }
 
-  private showAlert(message: string): void {
-    this.alertText.textContent = message;
+  private showAlert(message: LocalizedMessage): void {
+    this.activeAlert = message;
+    this.alertText.textContent = message(this.t());
     this.alertBanner.hidden = false;
   }
 
   private hideAlert(): void {
+    this.activeAlert = null;
     this.alertBanner.hidden = true;
     this.alertText.textContent = '';
   }
 
-  private announce(message: string): void {
-    this.liveRegion.textContent = message;
+  private announce(message: LocalizedMessage): void {
+    this.lastAnnouncement = message;
+    this.liveRegion.textContent = message(this.t());
   }
 
   private releasePreviewUrl(): void {
@@ -829,6 +840,9 @@ export class PixelCoverApp {
   }
 
   private resetImageState(): void {
+    this.pendingLoad = null;
+    this.lastAnnouncement = null;
+    this.liveRegion.textContent = '';
     this.previewGenerationToken += 1;
     this.compareGenerationToken += 1;
     this.comparePointerId = null;
@@ -872,17 +886,26 @@ export class PixelCoverApp {
   }
 
   public async loadUserFile(file: Blob): Promise<void> {
+    // The browser may finish decoding out of order, even after Clear.
+    const request = Symbol();
+    this.pendingLoad = request;
+    this.btnClear.disabled = false;
+    let loaded: LoadedImageSource;
     try {
-      const loaded = await loadImageFileInMemory(file, this.urlRegistry);
-      this.installLoadedSource(loaded);
+      loaded = await loadImageFileInMemory(file, this.urlRegistry);
     } catch (err) {
+      if (this.pendingLoad !== request) return;
+      this.pendingLoad = null;
+      this.btnClear.disabled = !this.source;
       if (err instanceof ImageLoadError) {
-        const msg = this.t().errorMessages[err.validation.code](err.validation.details);
-        this.showAlert(msg);
+        const { code, details } = err.validation;
+        this.showAlert((t) => t.errorMessages[code](details));
       } else {
-        this.showAlert(this.t().errorMessages.UNREADABLE_IMAGE());
+        this.showAlert((t) => t.errorMessages.UNREADABLE_IMAGE());
       }
+      return;
     }
+    if (this.pendingLoad === request) this.installLoadedSource(loaded);
   }
 
   public clearImage(): void {
@@ -890,7 +913,7 @@ export class PixelCoverApp {
     this.hideAlert();
     this.viewMode = 'editor';
     this.syncUI();
-    this.announce(this.t().imageCleared);
+    this.announce((t) => t.imageCleared);
   }
 
   private setToolMode(mode: 'draw' | 'move'): void {
@@ -990,7 +1013,7 @@ export class PixelCoverApp {
     }));
     this.history.commit(nextRects, nextRects[0]?.id ?? null);
     this.setViewMode('editor');
-    this.announce(this.t().sampleAppliedSuccess);
+    this.announce((t) => t.sampleAppliedSuccess);
   }
 
   private async refreshCompareView(): Promise<void> {
@@ -1058,7 +1081,15 @@ export class PixelCoverApp {
 
   private async downloadRedactedPng(): Promise<void> {
     if (!this.source) return;
-    const result = await exportRedactedPng(this.source, this.history.getState().rects);
+    const source = this.source;
+    const { rects } = this.history.getState();
+    const result = await exportRedactedPng(source, rects);
+    // Never download a previous image or a version missing newer covers.
+    if (this.source !== source) return;
+    if (this.history.getState().rects !== rects) {
+      this.showAlert(coversChangedAlert);
+      return;
+    }
     const url = this.urlRegistry.create(result.blob);
     try {
       const link = document.createElement('a');
@@ -1067,7 +1098,8 @@ export class PixelCoverApp {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      this.announce(this.t().exportSuccess);
+      if (this.activeAlert === coversChangedAlert) this.hideAlert();
+      this.announce((t) => t.exportSuccess);
     } finally {
       setTimeout(() => this.urlRegistry.revoke(url), 1000);
     }
@@ -1104,7 +1136,7 @@ export class PixelCoverApp {
       this.source.height,
     );
     if (!sanitized) {
-      this.showAlert(this.t().invalidCoordsError);
+      this.showAlert((t) => t.invalidCoordsError);
       return;
     }
     this.hideAlert();
@@ -1132,7 +1164,7 @@ export class PixelCoverApp {
       this.source.height,
     );
     if (!sanitized) {
-      this.showAlert(this.t().invalidCoordsError);
+      this.showAlert((t) => t.invalidCoordsError);
       return;
     }
     this.hideAlert();
@@ -1346,10 +1378,10 @@ export class PixelCoverApp {
       const target = rects[nextIdx]!;
       this.history.select(target.id);
       this.syncUI();
-      this.announce(
-        this.t().coverSummary(
+      this.announce((t) =>
+        t.coverSummary(
           nextIdx + 1,
-          target.color === 'black' ? this.t().black : this.t().white,
+          target.color === 'black' ? t.black : t.white,
           target.x,
           target.y,
           target.width,
@@ -1475,7 +1507,7 @@ export class PixelCoverApp {
     const { rects, selectedId } = this.history.getState();
 
     // Toolbar controls
-    this.btnClear.disabled = !hasImage;
+    this.btnClear.disabled = !hasImage && !this.pendingLoad;
     this.btnExport.disabled = !hasImage;
     this.btnUndo.disabled = !this.history.canUndo();
     this.btnRedo.disabled = !this.history.canRedo();
@@ -1559,7 +1591,7 @@ export class PixelCoverApp {
         this.stageMeta.textContent = t.statusSummary(
           this.source.width,
           this.source.height,
-          this.source.formatLabel,
+          this.source.isDemo ? t.demoFormat : this.source.formatLabel,
           rects.length,
           zoomPct,
         );

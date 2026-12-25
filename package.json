@@ -1,6 +1,6 @@
 {
   "name": "pixelcover",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Offline in-memory screenshot redaction tool for GitHub issues and support requests.",

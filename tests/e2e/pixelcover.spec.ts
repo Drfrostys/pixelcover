@@ -183,6 +183,38 @@ async function installTelemetryAndObjectUrlSpies(page: Page): Promise<void> {
   });
 }
 
+// Hold the next decode or PNG read just before it returns to the editor.
+// The other browser operations still run normally, regardless of machine speed.
+async function pauseImageOperation(page: Page, operation: 'decode' | 'read') {
+  return page.evaluateHandle((kind) => {
+    let resume!: () => void;
+    let signal!: () => void;
+    const gate = new Promise<void>((resolve) => { resume = resolve; });
+    const ready = new Promise<void>((resolve) => { signal = resolve; });
+    if (kind === 'decode') {
+      window.createImageBitmap = new Proxy(window.createImageBitmap, {
+        async apply(target, receiver, args) {
+          window.createImageBitmap = target;
+          const bitmap = await Reflect.apply(target, receiver, args);
+          signal();
+          await gate;
+          return bitmap;
+        },
+      });
+    } else {
+      const read = Blob.prototype.arrayBuffer;
+      Blob.prototype.arrayBuffer = async function () {
+        Blob.prototype.arrayBuffer = read;
+        const bytes = await read.call(this);
+        signal();
+        await gate;
+        return bytes;
+      };
+    }
+    return { ready, resume };
+  }, operation);
+}
+
 test.describe('PixelCover desktop verification', () => {
   test.skip(({ isMobile }) => isMobile === true, 'Desktop suite runs on non-mobile project');
 
@@ -441,6 +473,69 @@ test.describe('PixelCover desktop verification', () => {
     expect(debugStatus.revokedCount).toBeGreaterThanOrEqual(debugStatus.createdCount);
   });
 
+  for (const action of ['clear', 'replace'] as const) {
+    test(`a slow image decode cannot undo a later ${action}`, async ({ page }) => {
+      await page.goto('/');
+      const pause = await pauseImageOperation(page, 'decode');
+      const file = (width: number) => ({
+        name: 'sample.png',
+        mimeType: 'image/png',
+        buffer: buildSyntheticPngWithMetadata(width, 16, [0, 0, 0, 255], [255, 255, 255, 255]),
+      });
+      await page.setInputFiles('#pc-file-input', file(32));
+      await pause.evaluate(({ ready }) => ready);
+      if (action === 'clear') {
+        await page.click('#pc-clear');
+      } else {
+        await page.setInputFiles('#pc-file-input', file(48));
+        await expect(page.locator('#pc-stage-meta')).toContainText('48×16');
+      }
+      await pause.evaluate(({ resume }) => resume());
+      const dimensions = await page.evaluate(() => window.__pixelCoverDebug!.getImageDimensions());
+      expect(dimensions).toEqual(action === 'clear' ? null : { width: 48, height: 16 });
+    });
+  }
+
+  test('clearing the image cancels a pending PNG download', async ({ page }) => {
+    await page.goto('/');
+    const pause = await pauseImageOperation(page, 'read');
+    await page.click('#pc-export');
+    await pause.evaluate(({ ready }) => ready);
+    await page.click('#pc-clear');
+    await pause.evaluate(({ resume }) => resume());
+    expect(await page.locator('#pc-live').textContent()).toContain('Image cleared');
+    expect(await page.evaluate(() => window.__pixelCoverDebug!.activeObjectUrlCount())).toBe(0);
+  });
+
+  test('an old validation error cannot appear after loading the demo', async ({ page }) => {
+    await page.goto('/');
+    const pause = await pauseImageOperation(page, 'read');
+    await page.setInputFiles('#pc-file-input', {
+      name: 'invalid.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from('invalid'),
+    });
+    await pause.evaluate(({ ready }) => ready);
+    await page.click('#pc-demo');
+    await pause.evaluate(({ resume }) => resume());
+    await expect(page.locator('#pc-alert')).toBeHidden();
+  });
+
+  test('editing covers during export discards the outdated PNG', async ({ page }) => {
+    await page.goto('/');
+    const pause = await pauseImageOperation(page, 'read');
+    await page.click('#pc-export');
+    await pause.evaluate(({ ready }) => ready);
+    await page.locator('#pc-add-form').evaluate((form: HTMLFormElement) => form.requestSubmit());
+    await pause.evaluate(({ resume }) => resume());
+    await expect(page.locator('#pc-alert-text')).toContainText('Covers changed');
+    expect(await page.evaluate(() => window.__pixelCoverDebug!.activeObjectUrlCount())).toBe(0);
+    const download = page.waitForEvent('download');
+    await page.click('#pc-export');
+    expect((await download).suggestedFilename()).toBe('pixelcover-redacted.png');
+    await expect(page.locator('#pc-alert')).toBeHidden();
+  });
+
   test('HiDPI display scaling (deviceScaleFactor=2), bilingual EN/FR, paste, drop, and invalid image rejection', async ({
     browser,
   }) => {
@@ -498,6 +593,16 @@ test.describe('PixelCover desktop verification', () => {
     });
     await expect(page.locator('#pc-alert')).toBeVisible();
     await expect(page.locator('#pc-alert-text')).toContainText('exceed');
+
+    await page.click('#pc-lang-ar');
+    await expect(page.locator('#pc-alert-text')).toContainText('أبعاد الصورة (9000×16');
+    await expect(page.locator('#pc-alert-close')).toHaveAccessibleName('إغلاق التنبيه');
+    await page.click('#pc-lang-fr');
+    await expect(page.locator('#pc-alert-text')).toContainText('Les dimensions (9000×16');
+    await page.click('#pc-alert-close');
+    await page.click('#pc-lang-en');
+    await expect(page.locator('#pc-alert')).toBeHidden();
+    await expect(page.locator('#pc-alert-text')).toBeEmpty();
 
     // Test deliberate paste event with a synthetic 300x200 PNG
     const pastePng = buildSyntheticPngWithMetadata(
@@ -575,6 +680,11 @@ test.describe('PixelCover desktop verification', () => {
     await page.click('#pc-lang-ar');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await expect(page.locator('#pc-stage-meta')).toContainText('1120×660 px');
+
+    await expect(page.locator('#pc-live')).toHaveText('تم تطبيق 3 أغطية تجريبية في المحرر.');
+    await expect(page.getByRole('toolbar')).toHaveAccessibleName('أدوات PixelCover');
+    await expect(page.locator('#pc-stage-meta')).toContainText('عدد الأغطية 3');
+    await expect(page.locator('#pc-stage-meta')).not.toContainText('Demo');
 
     // Verify RTL Inspector moved to the start (right in RTL = x=0..300 on left side in flex-row RTL)
     const rtlGeometry = await page.evaluate(() => {

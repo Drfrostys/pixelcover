@@ -9,7 +9,6 @@ on:
       tag:
         description: 'Release tag to build and publish (e.g. v1.0.0)'
         required: true
-        default: 'v1.0.0'
 
 permissions:
   contents: write
@@ -22,6 +21,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -62,6 +63,11 @@ jobs:
 
           Offline, in-memory screenshot redaction tool for GitHub issues and support requests.
 
+          ### Editing and accessibility
+          - Clear cancels pending image loads and exports. Selecting a new file supersedes older loads.
+          - If covers change during export, review the new preview and export again.
+          - Alerts, announcements and screen reader labels follow the selected language.
+
           ### Highlights
           - **Standalone offline HTML bundle**: Download \`pixelcover-offline.html\` and open it directly in a browser via \`file://\` with zero server and zero network requests.
           - **In-memory processing & metadata stripping**: Accepts local PNG, JPEG, and WebP (via picker, drop, or deliberate \`Ctrl/Cmd+V\` paste), bakes opaque \`#000000\` or \`#FFFFFF\` masks directly into RGBA pixels, and exports a flattened \`pixelcover-redacted.png\` with ancillary chunks stripped.
@@ -86,7 +92,7 @@ jobs:
             gh release edit "$TAG_NAME" --notes-file release-notes.md --title "PixelCover ${TAG_NAME}"
             gh release upload "$TAG_NAME" release-artifacts/pixelcover-offline.html release-artifacts/SHA256SUMS.txt --clobber
           else
-            gh release create "$TAG_NAME" \
+            gh release create "$TAG_NAME" --verify-tag \
               release-artifacts/pixelcover-offline.html \
               release-artifacts/SHA256SUMS.txt \
               --title "PixelCover ${TAG_NAME}" \

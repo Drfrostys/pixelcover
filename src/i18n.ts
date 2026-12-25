@@ -3,6 +3,15 @@ import type { Language, ValidationErrorCode } from './core/types';
 export interface Translations {
   readonly dir: 'ltr' | 'rtl';
   readonly appName: string;
+  readonly toolbarLabel: string;
+  readonly zoomLabel: string;
+  readonly viewLabel: string;
+  readonly languageLabel: string;
+  readonly dismissAlert: string;
+  readonly stageLabel: string;
+  readonly dismissHint: string;
+  readonly demoFormat: string;
+  readonly exportChanged: string;
   readonly offlineBadge: string;
   readonly openImage: string;
   readonly loadDemo: string;
@@ -72,6 +81,15 @@ export interface Translations {
 }
 
 const en: Translations = {
+  toolbarLabel: 'PixelCover controls',
+  zoomLabel: 'Zoom',
+  viewLabel: 'View mode',
+  languageLabel: 'Language',
+  dismissAlert: 'Dismiss',
+  stageLabel: 'Redaction stage',
+  dismissHint: 'Dismiss hint',
+  demoFormat: 'PNG (Demo)',
+  exportChanged: 'Covers changed during export. Check the preview and export again.',
   dir: 'ltr',
   appName: 'PixelCover',
   offlineBadge: 'Offline • In-Memory',
@@ -151,6 +169,15 @@ const en: Translations = {
 };
 
 const fr: Translations = {
+  toolbarLabel: 'Commandes de PixelCover',
+  zoomLabel: 'Zoom',
+  viewLabel: 'Mode d’affichage',
+  languageLabel: 'Langue',
+  dismissAlert: 'Fermer l’alerte',
+  stageLabel: 'Zone de masquage',
+  dismissHint: 'Fermer le conseil',
+  demoFormat: 'PNG (démo)',
+  exportChanged: 'Les masques ont changé pendant l’export. Vérifiez l’aperçu et relancez l’export.',
   dir: 'ltr',
   appName: 'PixelCover',
   offlineBadge: 'Hors ligne • En mémoire',
@@ -230,6 +257,15 @@ const fr: Translations = {
 };
 
 const ar: Translations = {
+  toolbarLabel: 'أدوات PixelCover',
+  zoomLabel: 'التكبير والتصغير',
+  viewLabel: 'وضع العرض',
+  languageLabel: 'اللغة',
+  dismissAlert: 'إغلاق التنبيه',
+  stageLabel: 'مساحة التغطية',
+  dismissHint: 'إغلاق التلميح',
+  demoFormat: 'PNG (مثال)',
+  exportChanged: 'تغيّرت الأغطية أثناء التصدير. راجع المعاينة ثم أعد التصدير.',
   dir: 'rtl',
   appName: 'PixelCover',
   offlineBadge: 'دون اتصال • في الذاكرة',
@@ -291,10 +327,10 @@ const ar: Translations = {
   canvasAriaLabel: 'لوحة تحرير تنقيح لقطة الشاشة',
   selectCoverLabel: (index) => `تحديد الغطاء رقم ${index}`,
   coverSummary: (index, colorLabel, x, y, w, h) => `#${index} ${colorLabel} (${x}, ${y}, ${w}×${h})`,
-  statusSummary: (w, h, format, count, zoomPct) => `${w}×${h} px • ${format} • ${count} غطاء • ${zoomPct}%`,
+  statusSummary: (w, h, format, count, zoomPct) => `${w}×${h} px • ${format} • عدد الأغطية ${count} • ${zoomPct}%`,
   compareMetaStatus: (w, h, count, isSample) =>
-    `${w}×${h} px • ${count} ${isSample ? 'تجريبي ' : ''}غطاء • قبل / بعد`,
-  previewMetaStatus: (w, h, count) => `${w}×${h} px • ${count} غطاء معتم • PNG مسطّح • 0 بيانات وصفية`,
+    `${w}×${h} px • عدد الأغطية${isSample ? ' التجريبية' : ''} ${count} • قبل / بعد`,
+  previewMetaStatus: (w, h, count) => `${w}×${h} px • عدد الأغطية المعتمة ${count} • PNG مسطّح • بلا بيانات وصفية`,
   errorMessages: {
     EMPTY_FILE: () => 'الملف المحدد فارغ (0 بايت). اختر صورة PNG أو JPEG أو WebP صالحة.',
     UNSUPPORTED_TYPE: () => 'تنسيق الملف غير مدعوم. اختر صورة محلية بصيغة PNG أو JPEG أو WebP.',

@@ -7,8 +7,8 @@ PixelCover runs entirely in your browser with zero uploads, zero cloud OCR, zero
 ## Live Demo & Offline Downloads
 
 - **Live Public Demo (GitHub Pages):** https://drfrostys.github.io/pixelcover/
-- **Standalone Offline HTML (`v1.0.0`):** https://github.com/Drfrostys/pixelcover/releases/download/v1.0.0/pixelcover-offline.html
-- **SHA-256 Checksum (`v1.0.0`):** https://github.com/Drfrostys/pixelcover/releases/download/v1.0.0/SHA256SUMS.txt
+- **Standalone Offline HTML:** https://github.com/Drfrostys/pixelcover/releases/latest/download/pixelcover-offline.html
+- **SHA-256 Checksum:** https://github.com/Drfrostys/pixelcover/releases/latest/download/SHA256SUMS.txt
 - **All GitHub Releases:** https://github.com/Drfrostys/pixelcover/releases
 
 To verify the standalone offline download locally before opening it via `file://`:
@@ -37,12 +37,16 @@ The built-in 30-second demo loads an invented diagnostic screenshot containing a
 - **Accessible & responsive**: Supports mouse, touch, keyboard navigation (`D`/`V` draw/move, `[`/`]` cycle covers, `Arrow` 1 px nudge, `Shift+Arrow` 10 px nudge, `Alt+Arrow` resize, `B`/`W` color, `P` preview, `Ctrl/Cmd+Z`/`Y` undo/redo, `Delete` remove), and numeric coordinate entry forms across desktop and mobile viewports.
 - **Clean memory reset**: Replacing or clearing an image resets undo/redo history and revokes all created `blob:` object URLs.
 
+## Switching images during an export
+
+**Clear** discards pending image loads and cancels exports still being generated. If you open two images quickly, the latest selection wins. If you change a cover while the PNG is being prepared, PixelCover discards the outdated result. Review **Export Preview** and export again. Your browser keeps any files it has already downloaded.
+
 ## Offline Build and Usage
 
 Requirements: Node.js 22+ and npm.
 
 ```bash
-npm install
+npm ci
 npm run build
 ```
 
@@ -71,6 +75,7 @@ npm run build
 # End-to-end Playwright browser tests (desktop, HiDPI 2x scaling, Arabic RTL, Before/After compare,
 # offline file://, mobile touch, zero network request assertion, artificial metadata stripping,
 # and independent pngjs verification)
+npx playwright install chromium
 npm run test:e2e
 ```
 
