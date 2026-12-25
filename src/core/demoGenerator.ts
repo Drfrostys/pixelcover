@@ -1,4 +1,14 @@
-import type { LoadedImageSource } from './types';
+import type { CoverRect, LoadedImageSource } from './types';
+
+/**
+ * Sample opaque cover coordinates aligned with the 3 fictional sensitive values
+ * in the synthetic demo screenshot (email, device code, and fake local path).
+ */
+export const DEMO_SAMPLE_COVERS: readonly Omit<CoverRect, 'id'>[] = [
+  { x: 276, y: 262, width: 268, height: 30, color: 'black' },
+  { x: 276, y: 312, width: 232, height: 30, color: 'white' },
+  { x: 276, y: 362, width: 438, height: 30, color: 'black' },
+];
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -35,6 +45,7 @@ export function generateSyntheticDemoSource(): LoadedImageSource {
   if (!ctx) {
     throw new Error('Could not create canvas context for synthetic demo');
   }
+  ctx.direction = 'ltr';
 
   // Outer backdrop gradient
   const bg = ctx.createLinearGradient(0, 0, width, height);

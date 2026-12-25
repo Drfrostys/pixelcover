@@ -1,4 +1,4 @@
-import { generateSyntheticDemoSource } from './core/demoGenerator';
+import { DEMO_SAMPLE_COVERS, generateSyntheticDemoSource } from './core/demoGenerator';
 import {
   exportRedactedPng,
   GENERIC_EXPORT_FILENAME,
@@ -87,10 +87,16 @@ export class PixelCoverApp {
   private source: LoadedImageSource | null = null;
   private sourceCanvas: HTMLCanvasElement | null = null;
   private previewObjectUrl: string | null = null;
+  private compareBeforeUrl: string | null = null;
+  private compareAfterUrl: string | null = null;
   private previewGenerationToken = 0;
+  private compareGenerationToken = 0;
+  private compareSplitPct = 50;
+  private comparePointerId: number | null = null;
 
   private dragSession: DragSession | null = null;
   private activePreviewMeta: { width: number; height: number; coverCount: number } | null = null;
+  private activeCompareMeta: { width: number; height: number; coverCount: number; isSample: boolean } | null = null;
 
   // DOM References
   private fileInput!: HTMLInputElement;
@@ -101,6 +107,14 @@ export class PixelCoverApp {
   private canvasFrame!: HTMLElement;
   private editorCanvas!: HTMLCanvasElement;
   private previewImage!: HTMLImageElement;
+  private compareStage!: HTMLElement;
+  private compareBeforeImg!: HTMLImageElement;
+  private compareAfterImg!: HTMLImageElement;
+  private compareBar!: HTMLElement;
+  private compareSlider!: HTMLInputElement;
+  private comparePctEl!: HTMLElement;
+  private compareNoticeEl!: HTMLElement;
+  private btnApplySampleCovers!: HTMLButtonElement;
   private previewNote!: HTMLElement;
   private emptyState!: HTMLElement;
   private dropOverlay!: HTMLElement;
@@ -141,10 +155,13 @@ export class PixelCoverApp {
   private btnZoomFit!: HTMLButtonElement;
   private btnZoom100!: HTMLButtonElement;
   private btnViewOriginal!: HTMLButtonElement;
+  private btnViewCompare!: HTMLButtonElement;
   private btnViewPreview!: HTMLButtonElement;
   private btnExport!: HTMLButtonElement;
   private btnInspector!: HTMLButtonElement;
-  private btnLang!: HTMLButtonElement;
+  private btnLangEn!: HTMLButtonElement;
+  private btnLangFr!: HTMLButtonElement;
+  private btnLangAr!: HTMLButtonElement;
 
   private readonly resizeObserver: ResizeObserver;
 
@@ -184,6 +201,7 @@ export class PixelCoverApp {
   private renderShell(): void {
     const t = this.t();
     document.documentElement.lang = this.lang;
+    document.documentElement.dir = t.dir;
     const savedInspectorOpen = !this.inspectorCollapsed;
 
     this.root.innerHTML = `
@@ -243,6 +261,9 @@ export class PixelCoverApp {
 
             <div class="segmented" role="group" aria-label="View mode">
               <button id="pc-view-original" class="segmented-btn" type="button" aria-pressed="${this.viewMode === 'editor'}" data-i18n="viewOriginal">${t.viewOriginal}</button>
+              <button id="pc-view-compare" class="segmented-btn is-compare" type="button" aria-pressed="${this.viewMode === 'compare'}">
+                ${icons.compare}<span data-i18n="viewCompare">${t.viewCompare}</span>
+              </button>
               <button id="pc-view-preview" class="segmented-btn is-preview" type="button" aria-pressed="${this.viewMode === 'preview'}" data-i18n="viewPreview">${t.viewPreview}</button>
             </div>
 
@@ -250,7 +271,11 @@ export class PixelCoverApp {
               ${icons.sliders}<span data-i18n="inspectorToggle">${t.inspectorToggle}</span>
             </button>
 
-            <button id="pc-lang" class="btn btn-compact" type="button">${t.languageLabel}</button>
+            <div class="segmented" role="group" aria-label="Language">
+              <button id="pc-lang-en" class="segmented-btn" type="button" aria-pressed="${this.lang === 'en'}" aria-label="English">EN</button>
+              <button id="pc-lang-fr" class="segmented-btn" type="button" aria-pressed="${this.lang === 'fr'}" aria-label="Français">FR</button>
+              <button id="pc-lang-ar" class="segmented-btn" type="button" aria-pressed="${this.lang === 'ar'}" aria-label="العربية">عربي</button>
+            </div>
 
             <button id="pc-export" class="btn btn-primary" type="button">
               ${icons.download}<span data-i18n="exportPng">${t.exportPng}</span>
@@ -280,7 +305,10 @@ export class PixelCoverApp {
                 <strong data-i18n="demoHintTitle">${t.demoHintTitle}:</strong>
                 <span data-i18n="demoHintBody">${t.demoHintBody}</span>
               </div>
-              <button id="pc-demo-dismiss" class="btn btn-compact" type="button" aria-label="Dismiss hint">×</button>
+              <div class="demo-banner-actions">
+                <button id="pc-demo-compare-btn" class="btn" type="button">${icons.compare}<span data-i18n="demoCompareBtn">${t.demoCompareBtn}</span></button>
+                <button id="pc-demo-dismiss" class="btn btn-compact" type="button" aria-label="Dismiss hint">×</button>
+              </div>
             </div>
 
             <div id="pc-viewport" class="canvas-viewport">
@@ -292,6 +320,15 @@ export class PixelCoverApp {
                   role="application"
                   aria-label="${t.canvasAriaLabel}"
                 ></canvas>
+                <div id="pc-compare-stage" class="compare-stage" hidden>
+                  <img id="pc-compare-after" class="compare-layer" alt="${t.compareAfterBadge}" />
+                  <img id="pc-compare-before" class="compare-layer compare-before" alt="${t.compareBeforeBadge}" />
+                  <div class="compare-divider" aria-hidden="true">
+                    <div class="compare-handle">${icons.compare}</div>
+                  </div>
+                  <span id="pc-compare-badge-before" class="compare-badge compare-badge-before" data-i18n="compareBeforeBadge">${t.compareBeforeBadge}</span>
+                  <span id="pc-compare-badge-after" class="compare-badge compare-badge-after" data-i18n="compareAfterBadge">${t.compareAfterBadge}</span>
+                </div>
                 <img id="pc-preview-img" class="preview-image" alt="${t.viewPreview}" hidden />
               </div>
 
@@ -302,6 +339,21 @@ export class PixelCoverApp {
                   <button id="pc-empty-open" class="btn btn-primary" type="button">${icons.open}<span data-i18n="openImage">${t.openImage}</span></button>
                   <button id="pc-empty-demo" class="btn" type="button" data-i18n="loadDemo">${t.loadDemo}</button>
                 </div>
+              </div>
+            </div>
+
+            <div id="pc-compare-bar" class="compare-bar" hidden>
+              <div class="compare-controls compare-controls-slider">
+                <label for="pc-compare-slider" class="sr-only" data-i18n="compareSliderLabel">${t.compareSliderLabel}</label>
+                <button id="pc-compare-0" class="btn btn-compact" type="button" data-i18n="compareBeforeBtn">${t.compareBeforeBtn}</button>
+                <input id="pc-compare-slider" class="compare-range" type="range" min="0" max="100" value="50" aria-label="${t.compareSliderLabel}" />
+                <span id="pc-compare-pct" class="compare-pct">50%</span>
+                <button id="pc-compare-50" class="btn btn-compact" type="button" data-i18n="compareSplitBtn">${t.compareSplitBtn}</button>
+                <button id="pc-compare-100" class="btn btn-compact" type="button" data-i18n="compareAfterBtn">${t.compareAfterBtn}</button>
+              </div>
+              <div class="compare-controls">
+                <span id="pc-compare-notice"></span>
+                <button id="pc-apply-sample-covers" class="btn btn-primary" type="button" hidden data-i18n="applySampleCovers">${t.applySampleCovers}</button>
               </div>
             </div>
 
@@ -405,6 +457,14 @@ export class PixelCoverApp {
     this.canvasFrame = this.q('#pc-canvas-frame');
     this.editorCanvas = this.q('#pc-canvas');
     this.previewImage = this.q('#pc-preview-img');
+    this.compareStage = this.q('#pc-compare-stage');
+    this.compareBeforeImg = this.q('#pc-compare-before');
+    this.compareAfterImg = this.q('#pc-compare-after');
+    this.compareBar = this.q('#pc-compare-bar');
+    this.compareSlider = this.q('#pc-compare-slider');
+    this.comparePctEl = this.q('#pc-compare-pct');
+    this.compareNoticeEl = this.q('#pc-compare-notice');
+    this.btnApplySampleCovers = this.q('#pc-apply-sample-covers');
     this.previewNote = this.q('#pc-preview-note');
     this.emptyState = this.q('#pc-empty');
     this.dropOverlay = this.q('#pc-drop-overlay');
@@ -442,10 +502,13 @@ export class PixelCoverApp {
     this.btnZoomFit = this.q('#pc-zoom-fit');
     this.btnZoom100 = this.q('#pc-zoom-100');
     this.btnViewOriginal = this.q('#pc-view-original');
+    this.btnViewCompare = this.q('#pc-view-compare');
     this.btnViewPreview = this.q('#pc-view-preview');
     this.btnExport = this.q('#pc-export');
     this.btnInspector = this.q('#pc-inspector-toggle');
-    this.btnLang = this.q('#pc-lang');
+    this.btnLangEn = this.q('#pc-lang-en');
+    this.btnLangFr = this.q('#pc-lang-fr');
+    this.btnLangAr = this.q('#pc-lang-ar');
   }
 
   private q<T extends HTMLElement>(selector: string): T {
@@ -476,6 +539,11 @@ export class PixelCoverApp {
       this.demoHintDismissed = true;
       this.demoBanner.hidden = true;
     });
+    this.q('#pc-demo-compare-btn').addEventListener('click', () => {
+      if (this.source) {
+        this.setViewMode('compare');
+      }
+    });
 
     this.btnToolDraw.addEventListener('click', () => this.setToolMode('draw'));
     this.btnToolMove.addEventListener('click', () => this.setToolMode('move'));
@@ -494,7 +562,37 @@ export class PixelCoverApp {
     this.btnZoom100.addEventListener('click', () => this.setManualZoom(1));
 
     this.btnViewOriginal.addEventListener('click', () => this.setViewMode('editor'));
+    this.btnViewCompare.addEventListener('click', () => this.setViewMode('compare'));
     this.btnViewPreview.addEventListener('click', () => this.setViewMode('preview'));
+
+    this.compareSlider.addEventListener('input', () => {
+      this.setCompareSplit(Number(this.compareSlider.value));
+    });
+    this.q('#pc-compare-0').addEventListener('click', () => this.setCompareSplit(0));
+    this.q('#pc-compare-50').addEventListener('click', () => this.setCompareSplit(50));
+    this.q('#pc-compare-100').addEventListener('click', () => this.setCompareSplit(100));
+    this.btnApplySampleCovers.addEventListener('click', () => this.applySampleDemoCovers());
+
+    this.compareStage.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0 && e.pointerType === 'mouse') return;
+      e.preventDefault();
+      this.comparePointerId = e.pointerId;
+      this.compareStage.setPointerCapture(e.pointerId);
+      this.updateCompareSplitFromClientX(e.clientX);
+    });
+    this.compareStage.addEventListener('pointermove', (e) => {
+      if (this.comparePointerId !== e.pointerId) return;
+      this.updateCompareSplitFromClientX(e.clientX);
+    });
+    const endCompareDrag = (e: PointerEvent) => {
+      if (this.comparePointerId !== e.pointerId) return;
+      if (this.compareStage.hasPointerCapture(e.pointerId)) {
+        this.compareStage.releasePointerCapture(e.pointerId);
+      }
+      this.comparePointerId = null;
+    };
+    this.compareStage.addEventListener('pointerup', endCompareDrag);
+    this.compareStage.addEventListener('pointercancel', endCompareDrag);
 
     this.btnInspector.addEventListener('click', () => {
       this.inspectorCollapsed = !this.inspectorCollapsed;
@@ -505,11 +603,9 @@ export class PixelCoverApp {
       }
     });
 
-    this.btnLang.addEventListener('click', () => {
-      this.lang = this.lang === 'en' ? 'fr' : 'en';
-      this.applyTranslations();
-      this.syncUI();
-    });
+    this.btnLangEn.addEventListener('click', () => this.setLanguage('en'));
+    this.btnLangFr.addEventListener('click', () => this.setLanguage('fr'));
+    this.btnLangAr.addEventListener('click', () => this.setLanguage('ar'));
 
     this.btnExport.addEventListener('click', () => {
       void this.downloadRedactedPng();
@@ -641,9 +737,17 @@ export class PixelCoverApp {
     void this.loadUserFile(imageFile);
   }
 
+  private setLanguage(lang: Language): void {
+    if (this.lang === lang) return;
+    this.lang = lang;
+    this.applyTranslations();
+    this.syncUI();
+  }
+
   private applyTranslations(): void {
     const t = this.t();
     document.documentElement.lang = this.lang;
+    document.documentElement.dir = t.dir;
 
     this.root.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
       const key = el.dataset.i18n as keyof typeof t;
@@ -666,9 +770,11 @@ export class PixelCoverApp {
     this.btnZoomOut.setAttribute('aria-label', t.zoomOut);
     this.btnZoomIn.setAttribute('aria-label', t.zoomIn);
     this.btnZoom100.textContent = t.zoomActual;
-    this.btnLang.textContent = t.languageLabel;
     this.editorCanvas.setAttribute('aria-label', t.canvasAriaLabel);
     this.previewImage.alt = t.viewPreview;
+    this.compareBeforeImg.alt = t.compareBeforeBadge;
+    this.compareAfterImg.alt = t.compareAfterBadge;
+    this.compareSlider.setAttribute('aria-label', t.compareSliderLabel);
     this.inspectorEl.setAttribute('aria-label', t.inspectorTitle);
 
     this.selColorSelect.options[0]!.textContent = t.black;
@@ -700,6 +806,20 @@ export class PixelCoverApp {
     this.activePreviewMeta = null;
   }
 
+  private releaseCompareUrls(): void {
+    if (this.compareBeforeUrl) {
+      this.urlRegistry.revoke(this.compareBeforeUrl);
+      this.compareBeforeUrl = null;
+    }
+    if (this.compareAfterUrl) {
+      this.urlRegistry.revoke(this.compareAfterUrl);
+      this.compareAfterUrl = null;
+    }
+    this.compareBeforeImg.removeAttribute('src');
+    this.compareAfterImg.removeAttribute('src');
+    this.activeCompareMeta = null;
+  }
+
   private releaseSourceCanvas(): void {
     if (this.sourceCanvas) {
       this.sourceCanvas.width = 0;
@@ -710,9 +830,12 @@ export class PixelCoverApp {
 
   private resetImageState(): void {
     this.previewGenerationToken += 1;
+    this.compareGenerationToken += 1;
+    this.comparePointerId = null;
     this.dragSession = null;
     this.history.reset();
     this.releasePreviewUrl();
+    this.releaseCompareUrls();
     this.releaseSourceCanvas();
     this.urlRegistry.revokeAll();
     this.source = null;
@@ -829,13 +952,83 @@ export class PixelCoverApp {
   }
 
   private setViewMode(mode: ViewMode): void {
-    if (!this.source && mode === 'preview') return;
+    if (!this.source && mode !== 'editor') return;
     this.viewMode = mode;
     if (mode === 'preview') {
+      this.releaseCompareUrls();
       void this.refreshExportPreview();
+    } else if (mode === 'compare') {
+      this.releasePreviewUrl();
+      void this.refreshCompareView();
     } else {
       this.releasePreviewUrl();
+      this.releaseCompareUrls();
     }
+    this.syncUI();
+  }
+
+  private setCompareSplit(pct: number): void {
+    const clamped = Math.round(Math.max(0, Math.min(100, pct)));
+    this.compareSplitPct = clamped;
+    this.compareStage.style.setProperty('--split', `${clamped}%`);
+    this.compareSlider.value = String(clamped);
+    this.comparePctEl.textContent = `${clamped}%`;
+  }
+
+  private updateCompareSplitFromClientX(clientX: number): void {
+    const rect = this.compareStage.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = ((clientX - rect.left) / rect.width) * 100;
+    this.setCompareSplit(pct);
+  }
+
+  private applySampleDemoCovers(): void {
+    if (!this.source || !this.source.isDemo) return;
+    const nextRects: CoverRect[] = DEMO_SAMPLE_COVERS.map((preset) => ({
+      ...preset,
+      id: this.history.createRectId(),
+    }));
+    this.history.commit(nextRects, nextRects[0]?.id ?? null);
+    this.setViewMode('editor');
+    this.announce(this.t().sampleAppliedSuccess);
+  }
+
+  private async refreshCompareView(): Promise<void> {
+    if (!this.source) return;
+    const token = ++this.compareGenerationToken;
+    const currentRects = this.history.getState().rects;
+    const usingSamples = currentRects.length === 0 && this.source.isDemo;
+    const targetRects: readonly CoverRect[] = usingSamples
+      ? DEMO_SAMPLE_COVERS.map((preset, i) => ({ ...preset, id: `sample-${i}` }))
+      : currentRects;
+
+    const [beforeResult, afterResult] = await Promise.all([
+      exportRedactedPng(this.source, []),
+      exportRedactedPng(this.source, targetRects),
+    ]);
+
+    if (token !== this.compareGenerationToken || this.viewMode !== 'compare' || !this.source) {
+      return;
+    }
+
+    const prevBefore = this.compareBeforeUrl;
+    const prevAfter = this.compareAfterUrl;
+    const nextBefore = this.urlRegistry.create(beforeResult.blob);
+    const nextAfter = this.urlRegistry.create(afterResult.blob);
+
+    this.compareBeforeUrl = nextBefore;
+    this.compareAfterUrl = nextAfter;
+    this.activeCompareMeta = {
+      width: afterResult.width,
+      height: afterResult.height,
+      coverCount: afterResult.coverCount,
+      isSample: usingSamples,
+    };
+    this.compareBeforeImg.src = nextBefore;
+    this.compareAfterImg.src = nextAfter;
+
+    if (prevBefore) this.urlRegistry.revoke(prevBefore);
+    if (prevAfter) this.urlRegistry.revoke(prevAfter);
     this.syncUI();
   }
 
@@ -883,6 +1076,8 @@ export class PixelCoverApp {
   private onRectsChanged(): void {
     if (this.viewMode === 'preview') {
       void this.refreshExportPreview();
+    } else if (this.viewMode === 'compare') {
+      void this.refreshCompareView();
     }
     this.syncUI();
   }
@@ -949,9 +1144,10 @@ export class PixelCoverApp {
       height: sanitized.height,
       color: sanitized.color,
     });
-    if (this.viewMode === 'preview') {
+    if (this.viewMode === 'preview' || this.viewMode === 'compare') {
       this.viewMode = 'editor';
       this.releasePreviewUrl();
+      this.releaseCompareUrls();
     }
     this.syncUI();
   }
@@ -1288,12 +1484,16 @@ export class PixelCoverApp {
     this.btnZoomFit.disabled = !hasImage;
     this.btnZoom100.disabled = !hasImage;
     this.btnViewOriginal.disabled = !hasImage;
+    this.btnViewCompare.disabled = !hasImage;
     this.btnViewPreview.disabled = !hasImage;
 
     this.btnToolDraw.setAttribute('aria-pressed', String(this.toolMode === 'draw'));
     this.btnToolMove.setAttribute('aria-pressed', String(this.toolMode === 'move'));
     this.btnColorBlack.setAttribute('aria-pressed', String(this.activeColor === 'black'));
     this.btnColorWhite.setAttribute('aria-pressed', String(this.activeColor === 'white'));
+    this.btnLangEn.setAttribute('aria-pressed', String(this.lang === 'en'));
+    this.btnLangFr.setAttribute('aria-pressed', String(this.lang === 'fr'));
+    this.btnLangAr.setAttribute('aria-pressed', String(this.lang === 'ar'));
 
     const zoomPct = Math.round(this.zoomScale * 100);
     this.btnZoomFit.textContent = `${t.zoomFit} (${zoomPct}%)`;
@@ -1304,6 +1504,7 @@ export class PixelCoverApp {
     );
 
     this.btnViewOriginal.setAttribute('aria-pressed', String(this.viewMode === 'editor'));
+    this.btnViewCompare.setAttribute('aria-pressed', String(this.viewMode === 'compare'));
     this.btnViewPreview.setAttribute('aria-pressed', String(this.viewMode === 'preview'));
 
     // Empty state & stage views
@@ -1315,11 +1516,17 @@ export class PixelCoverApp {
       this.source?.isDemo &&
       !this.demoHintDismissed
     );
+    this.compareBar.hidden = !(hasImage && this.viewMode === 'compare');
     this.previewNote.hidden = !(hasImage && this.viewMode === 'preview');
 
     this.viewPill.classList.toggle('is-preview', this.viewMode === 'preview');
+    this.viewPill.classList.toggle('is-compare', this.viewMode === 'compare');
     this.viewPillText.textContent =
-      this.viewMode === 'preview' ? t.previewViewBadge : t.originalViewBadge;
+      this.viewMode === 'preview'
+        ? t.previewViewBadge
+        : this.viewMode === 'compare'
+          ? t.compareViewBadge
+          : t.originalViewBadge;
 
     if (this.source) {
       if (this.viewMode === 'preview') {
@@ -1329,6 +1536,25 @@ export class PixelCoverApp {
           coverCount: rects.length,
         };
         this.stageMeta.textContent = t.previewMetaStatus(meta.width, meta.height, meta.coverCount);
+      } else if (this.viewMode === 'compare') {
+        const usingSamples = rects.length === 0 && this.source.isDemo;
+        const meta = this.activeCompareMeta ?? {
+          width: this.source.width,
+          height: this.source.height,
+          coverCount: usingSamples ? DEMO_SAMPLE_COVERS.length : rects.length,
+          isSample: usingSamples,
+        };
+        this.stageMeta.textContent = t.compareMetaStatus(
+          meta.width,
+          meta.height,
+          meta.coverCount,
+          meta.isSample,
+        );
+        this.compareNoticeEl.textContent = meta.isSample
+          ? t.compareSampleNotice
+          : t.compareActiveNotice;
+        this.btnApplySampleCovers.hidden = !meta.isSample;
+        this.setCompareSplit(this.compareSplitPct);
       } else {
         this.stageMeta.textContent = t.statusSummary(
           this.source.width,
@@ -1343,12 +1569,22 @@ export class PixelCoverApp {
       const cssH = Math.max(1, Math.round(this.source.height * this.zoomScale));
 
       this.canvasFrame.classList.toggle('is-preview-frame', this.viewMode === 'preview');
+      this.canvasFrame.classList.toggle('is-compare-frame', this.viewMode === 'compare');
+
       if (this.viewMode === 'editor') {
         this.editorCanvas.hidden = false;
+        this.compareStage.hidden = true;
         this.previewImage.hidden = true;
         this.renderEditorCanvas(cssW, cssH);
+      } else if (this.viewMode === 'compare') {
+        this.editorCanvas.hidden = true;
+        this.compareStage.hidden = false;
+        this.previewImage.hidden = true;
+        this.compareStage.style.width = `${cssW}px`;
+        this.compareStage.style.height = `${cssH}px`;
       } else {
         this.editorCanvas.hidden = true;
+        this.compareStage.hidden = true;
         this.previewImage.hidden = false;
         this.previewImage.style.width = `${cssW}px`;
         this.previewImage.style.height = `${cssH}px`;
@@ -1404,6 +1640,8 @@ export class PixelCoverApp {
 
       const labelSpan = document.createElement('span');
       const colorText = rect.color === 'white' ? t.white : t.black;
+      labelSpan.style.direction = 'ltr';
+      labelSpan.style.unicodeBidi = 'isolate';
       labelSpan.textContent = t.coverSummary(
         index + 1,
         colorText,
@@ -1458,6 +1696,7 @@ export class PixelCoverApp {
     const ctx = this.editorCanvas.getContext('2d');
     if (!ctx) return;
 
+    ctx.direction = 'ltr';
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, cssW, cssH);
 

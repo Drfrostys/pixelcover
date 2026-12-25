@@ -1,5 +1,6 @@
 import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
+import { DEMO_SAMPLE_COVERS } from '../../src/core/demoGenerator';
 import { applyOpaqueMasksToRgba } from '../../src/core/exportPipeline';
 import { HistoryStore } from '../../src/core/historyStore';
 import { MAX_FILE_BYTES, validateImageBytes } from '../../src/core/imageValidation';
@@ -130,12 +131,43 @@ describe('masking engine, validation, history, and i18n', () => {
     expect(store.canRedo()).toBe(false);
   });
 
-  it('has matching English and French translation keys', () => {
+  it('has matching English, French, and Arabic translation keys with proper RTL dir', () => {
     const enKeys = Object.keys(TRANSLATIONS.en).sort();
     const frKeys = Object.keys(TRANSLATIONS.fr).sort();
-    expect(enKeys).toEqual(frKeys);
-    expect(Object.keys(TRANSLATIONS.en.errorMessages).sort()).toEqual(
-      Object.keys(TRANSLATIONS.fr.errorMessages).sort(),
+    const arKeys = Object.keys(TRANSLATIONS.ar).sort();
+    expect(frKeys).toEqual(enKeys);
+    expect(arKeys).toEqual(enKeys);
+
+    expect(TRANSLATIONS.en.dir).toBe('ltr');
+    expect(TRANSLATIONS.fr.dir).toBe('ltr');
+    expect(TRANSLATIONS.ar.dir).toBe('rtl');
+
+    expect(Object.keys(TRANSLATIONS.fr.errorMessages).sort()).toEqual(
+      Object.keys(TRANSLATIONS.en.errorMessages).sort(),
     );
+    expect(Object.keys(TRANSLATIONS.ar.errorMessages).sort()).toEqual(
+      Object.keys(TRANSLATIONS.en.errorMessages).sort(),
+    );
+
+    for (const lang of ['en', 'fr', 'ar'] as const) {
+      const dict = TRANSLATIONS[lang];
+      for (const [key, value] of Object.entries(dict)) {
+        if (typeof value === 'string') {
+          expect(value.trim().length, `${lang}.${key} should be non-empty`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('keeps sample demo cover presets inside synthetic demo bounds', () => {
+    expect(DEMO_SAMPLE_COVERS).toHaveLength(3);
+    for (const rect of DEMO_SAMPLE_COVERS) {
+      expect(rect.x).toBeGreaterThanOrEqual(0);
+      expect(rect.y).toBeGreaterThanOrEqual(0);
+      expect(rect.width).toBeGreaterThan(0);
+      expect(rect.height).toBeGreaterThan(0);
+      expect(rect.x + rect.width).toBeLessThanOrEqual(1120);
+      expect(rect.y + rect.height).toBeLessThanOrEqual(660);
+    }
   });
 });

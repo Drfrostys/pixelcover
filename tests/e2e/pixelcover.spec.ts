@@ -453,13 +453,29 @@ test.describe('PixelCover desktop verification', () => {
     await page.goto('/');
 
     // Toggle French UI labels and verify
-    await page.click('#pc-lang');
+    await page.click('#pc-lang-fr');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('#pc-view-original')).toHaveText('Vue originale');
     await expect(page.locator('#pc-view-preview')).toHaveText("Aperçu d'exportation");
     await expect(page.locator('#pc-export')).toContainText('Exporter PNG');
 
-    // Toggle back to English
-    await page.click('#pc-lang');
+    // Toggle Arabic RTL UI labels and verify dir="rtl" + layout
+    await page.click('#pc-lang-ar');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('#pc-view-original')).toHaveText('العرض الأصلي');
+    await expect(page.locator('#pc-view-compare')).toContainText('قبل / بعد');
+    await expect(page.locator('#pc-export')).toContainText('تصدير PNG');
+    const rtlOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(rtlOverflow).toBe(false);
+
+    // Toggle back to English LTR
+    await page.click('#pc-lang-en');
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
     await expect(page.locator('#pc-view-original')).toHaveText('Original View');
 
     // Test invalid file rejection (.svg / corrupt)
@@ -518,6 +534,87 @@ test.describe('PixelCover desktop verification', () => {
     expect(getPixel(decoded, 10, 10)).toEqual([50, 90, 140, 255]);
 
     await context.close();
+  });
+
+  test('interactive Before / After comparison, sample cover apply, Arabic RTL drawing & export', async ({
+    page,
+  }) => {
+    await installTelemetryAndObjectUrlSpies(page);
+    await page.goto('/');
+
+    // Enter interactive Before / After demo from demo banner CTA
+    await page.click('#pc-demo-compare-btn');
+    await expect(page.locator('#pc-compare-stage')).toBeVisible();
+    await expect(page.locator('#pc-compare-before')).toHaveAttribute('src', /^blob:/);
+    await expect(page.locator('#pc-compare-after')).toHaveAttribute('src', /^blob:/);
+    await expect(page.locator('#pc-apply-sample-covers')).toBeVisible();
+
+    // Test slider keyboard & preset split positions
+    await page.click('#pc-compare-0');
+    await expect(page.locator('#pc-compare-pct')).toHaveText('0%');
+    await page.click('#pc-compare-100');
+    await expect(page.locator('#pc-compare-pct')).toHaveText('100%');
+    await page.locator('#pc-compare-slider').focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(page.locator('#pc-compare-pct')).toHaveText('99%');
+
+    // Drag split divider on compare stage
+    const stageBox = (await page.locator('#pc-compare-stage').boundingBox())!;
+    await page.mouse.move(stageBox.x + stageBox.width * 0.8, stageBox.y + stageBox.height * 0.5);
+    await page.mouse.down();
+    await page.mouse.move(stageBox.x + stageBox.width * 0.25, stageBox.y + stageBox.height * 0.5);
+    await page.mouse.up();
+    const pctText = await page.locator('#pc-compare-pct').textContent();
+    expect(Number(pctText?.replace('%', ''))).toBeLessThan(35);
+
+    // Apply 3 sample covers to editor, switch to Arabic RTL, draw an extra cover, compare, and export
+    await page.click('#pc-apply-sample-covers');
+    await expect(page.locator('#pc-canvas')).toBeVisible();
+    await expect(page.locator('#pc-cover-list .cover-item')).toHaveCount(3);
+
+    await page.click('#pc-lang-ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    await expect(page.locator('#pc-stage-meta')).toContainText('1120×660 px');
+
+    // Verify RTL Inspector moved to the start (right in RTL = x=0..300 on left side in flex-row RTL)
+    const rtlGeometry = await page.evaluate(() => {
+      const stage = document.querySelector('.stage-column')!.getBoundingClientRect();
+      const inspector = document.querySelector('#pc-inspector')!.getBoundingClientRect();
+      return { stageLeft: stage.left, inspectorLeft: inspector.left };
+    });
+    expect(rtlGeometry.inspectorLeft).toBeLessThan(rtlGeometry.stageLeft);
+
+    // Draw a 4th cover in RTL mode at 100% zoom and verify exact pixel export
+    await page.click('#pc-zoom-100');
+    const cBox = (await page.locator('#pc-canvas').boundingBox())!;
+    await page.mouse.move(cBox.x + 20, cBox.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(cBox.x + 80, cBox.y + 60);
+    await page.mouse.up();
+    await expect(page.locator('#pc-cover-list .cover-item')).toHaveCount(4);
+
+    // Re-open Before / After with active user covers (no sample apply button now)
+    await page.click('#pc-view-compare');
+    await expect(page.locator('#pc-apply-sample-covers')).toBeHidden();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.click('#pc-export'),
+    ]);
+    const buf = await readDownloadBuffer(download);
+    expectCriticalOnlyPngChunks(new Uint8Array(buf));
+    const decoded = PNG.sync.read(buf);
+    expect(decoded.width).toBe(1120);
+    expect(decoded.height).toBe(660);
+    // Verify both RTL-drawn cover (40, 40) and sample covers (350, 275 / 350, 325)
+    expect(getPixel(decoded, 40, 40)).toEqual([0, 0, 0, 255]);
+    expect(getPixel(decoded, 350, 275)).toEqual([0, 0, 0, 255]);
+    expect(getPixel(decoded, 350, 325)).toEqual([255, 255, 255, 255]);
+
+    // Clear and confirm all compare + preview URLs are revoked
+    await page.click('#pc-clear');
+    const activeUrls = await page.evaluate(() => window.__pixelCoverDebug?.activeObjectUrlCount());
+    expect(activeUrls).toBe(0);
   });
 
   test('standalone offline HTML bundle works via file:// protocol with zero requests', async ({
@@ -615,8 +712,20 @@ test.describe('PixelCover mobile touch verification', () => {
     );
 
     await expect(page.locator('#pc-cover-list .cover-item')).toHaveCount(1);
-    await page.click('#pc-lang');
+    await page.click('#pc-lang-fr');
     await expect(page.locator('#pc-view-preview')).toHaveText("Aperçu d'exportation");
+
+    // Verify Arabic RTL mobile layout has zero horizontal overflow
+    await page.click('#pc-lang-ar');
+    await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    const rtlMobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(rtlMobileOverflow).toBe(false);
+
+    // Check Compare & Export Preview on mobile
+    await page.click('#pc-view-compare');
+    await expect(page.locator('#pc-compare-stage')).toBeVisible();
 
     await page.click('#pc-view-preview');
     await expect(page.locator('#pc-preview-img')).toBeVisible();

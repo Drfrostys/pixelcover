@@ -1,8 +1,8 @@
 export type CoverColor = 'black' | 'white';
 
-export type ViewMode = 'editor' | 'preview';
+export type ViewMode = 'editor' | 'compare' | 'preview';
 
-export type Language = 'en' | 'fr';
+export type Language = 'en' | 'fr' | 'ar';
 
 export type HandleId = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 

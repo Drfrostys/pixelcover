@@ -1,6 +1,7 @@
 import type { Language, ValidationErrorCode } from './core/types';
 
 export interface Translations {
+  readonly dir: 'ltr' | 'rtl';
   readonly appName: string;
   readonly offlineBadge: string;
   readonly openImage: string;
@@ -20,13 +21,25 @@ export interface Translations {
   readonly zoomFit: string;
   readonly zoomActual: string;
   readonly viewOriginal: string;
+  readonly viewCompare: string;
   readonly viewPreview: string;
   readonly originalViewBadge: string;
+  readonly compareViewBadge: string;
   readonly previewViewBadge: string;
   readonly inspectorTitle: string;
   readonly inspectorToggle: string;
   readonly demoHintTitle: string;
   readonly demoHintBody: string;
+  readonly demoCompareBtn: string;
+  readonly applySampleCovers: string;
+  readonly compareBeforeBadge: string;
+  readonly compareAfterBadge: string;
+  readonly compareSliderLabel: string;
+  readonly compareSampleNotice: string;
+  readonly compareActiveNotice: string;
+  readonly compareBeforeBtn: string;
+  readonly compareSplitBtn: string;
+  readonly compareAfterBtn: string;
   readonly dropPromptTitle: string;
   readonly dropPromptBody: string;
   readonly dropOverlayText: string;
@@ -50,14 +63,16 @@ export interface Translations {
   readonly selectCoverLabel: (index: number) => string;
   readonly coverSummary: (index: number, colorLabel: string, x: number, y: number, w: number, h: number) => string;
   readonly statusSummary: (w: number, h: number, format: string, count: number, zoomPct: number) => string;
+  readonly compareMetaStatus: (w: number, h: number, count: number, isSample: boolean) => string;
   readonly previewMetaStatus: (w: number, h: number, count: number) => string;
   readonly errorMessages: Record<ValidationErrorCode, (details?: Record<string, string | number>) => string>;
   readonly invalidCoordsError: string;
   readonly exportSuccess: string;
-  readonly languageLabel: string;
+  readonly sampleAppliedSuccess: string;
 }
 
 const en: Translations = {
+  dir: 'ltr',
   appName: 'PixelCover',
   offlineBadge: 'Offline • In-Memory',
   openImage: 'Open',
@@ -77,13 +92,25 @@ const en: Translations = {
   zoomFit: 'Fit',
   zoomActual: '100%',
   viewOriginal: 'Original View',
+  viewCompare: 'Before / After',
   viewPreview: 'Export Preview',
   originalViewBadge: 'Original View — Draw, move, or resize opaque covers',
+  compareViewBadge: 'Before / After — Drag split handle to inspect baked redactions',
   previewViewBadge: 'Export Preview — Exact flat PNG output (0 metadata)',
   inspectorTitle: 'Coordinates & Covers',
   inspectorToggle: 'Inspector',
   demoHintTitle: '30-second synthetic demo',
-  demoHintBody: 'Draw 3 opaque covers over the fake email, device code, and local path, check Export Preview, and save a flat PNG.',
+  demoHintBody: 'Draw 3 opaque covers over the fake email, device code, and local path, or open Before / After to inspect an example redaction.',
+  demoCompareBtn: 'Interactive Before / After',
+  applySampleCovers: 'Apply 3 sample covers to editor',
+  compareBeforeBadge: 'BEFORE (Original)',
+  compareAfterBadge: 'AFTER (Redacted PNG)',
+  compareSliderLabel: 'Before and after comparison split position',
+  compareSampleNotice: 'Previewing 3 suggested sample covers on the demo screenshot. Apply them to customize, preview, or export.',
+  compareActiveNotice: 'Drag the split divider or use arrow keys to verify your original screenshot against the flattened redacted PNG.',
+  compareBeforeBtn: '0% Before',
+  compareSplitBtn: '50% Split',
+  compareAfterBtn: '100% After',
   dropPromptTitle: 'No image loaded',
   dropPromptBody: 'Open, drop, or paste (Ctrl/Cmd+V) a local PNG, JPEG, or WebP, or reload the synthetic demo.',
   dropOverlayText: 'Drop PNG, JPEG, or WebP to open in memory',
@@ -107,6 +134,8 @@ const en: Translations = {
   selectCoverLabel: (index) => `Select cover #${index}`,
   coverSummary: (index, colorLabel, x, y, w, h) => `#${index} ${colorLabel} (${x}, ${y}, ${w}×${h})`,
   statusSummary: (w, h, format, count, zoomPct) => `${w}×${h} px • ${format} • ${count} cover${count === 1 ? '' : 's'} • ${zoomPct}%`,
+  compareMetaStatus: (w, h, count, isSample) =>
+    `${w}×${h} px • ${count} ${isSample ? 'sample ' : ''}cover${count === 1 ? '' : 's'} • Before / After`,
   previewMetaStatus: (w, h, count) => `${w}×${h} px • ${count} opaque cover${count === 1 ? '' : 's'} • Flat PNG • 0 metadata chunks`,
   errorMessages: {
     EMPTY_FILE: () => 'The selected file is empty (0 bytes). Choose a valid PNG, JPEG, or WebP image.',
@@ -118,10 +147,11 @@ const en: Translations = {
   },
   invalidCoordsError: 'Enter positive dimensions inside the image bounds.',
   exportSuccess: 'Exported flat PNG as pixelcover-redacted.png.',
-  languageLabel: 'FR',
+  sampleAppliedSuccess: 'Applied 3 sample covers to the editor.',
 };
 
 const fr: Translations = {
+  dir: 'ltr',
   appName: 'PixelCover',
   offlineBadge: 'Hors ligne • En mémoire',
   openImage: 'Ouvrir',
@@ -141,13 +171,25 @@ const fr: Translations = {
   zoomFit: 'Ajuster',
   zoomActual: '100%',
   viewOriginal: 'Vue originale',
+  viewCompare: 'Avant / Après',
   viewPreview: "Aperçu d'exportation",
   originalViewBadge: 'Vue originale — Tracer, déplacer ou redimensionner les masques',
+  compareViewBadge: 'Avant / Après — Glissez le curseur pour comparer l’image originale et le PNG aplati',
   previewViewBadge: "Aperçu d'exportation — PNG aplati exact (0 métadonnée)",
   inspectorTitle: 'Coordonnées et masques',
   inspectorToggle: 'Inspecteur',
   demoHintTitle: 'Démo synthétique en 30 s',
-  demoHintBody: "Tracez 3 masques opaques sur l'e-mail fictif, le code appareil et le chemin local, vérifiez l'aperçu puis exportez en PNG.",
+  demoHintBody: "Tracez 3 masques opaques sur l'e-mail fictif, le code appareil et le chemin local, ou ouvrez la comparaison Avant / Après.",
+  demoCompareBtn: 'Avant / Après interactif',
+  applySampleCovers: 'Appliquer 3 masques d’exemple',
+  compareBeforeBadge: 'AVANT (Original)',
+  compareAfterBadge: 'APRÈS (PNG aplati)',
+  compareSliderLabel: 'Position du séparateur avant et après',
+  compareSampleNotice: 'Aperçu de 3 masques d’exemple sur la démo. Appliquez-les à l’éditeur pour les modifier ou les exporter.',
+  compareActiveNotice: 'Faites glisser le séparateur ou utilisez les flèches pour comparer l’original et le PNG aplati.',
+  compareBeforeBtn: '0% Avant',
+  compareSplitBtn: '50% Partagé',
+  compareAfterBtn: '100% Après',
   dropPromptTitle: 'Aucune image chargée',
   dropPromptBody: 'Ouvrez, déposez ou collez (Ctrl/Cmd+V) un PNG, JPEG ou WebP local, ou rechargez la démo synthétique.',
   dropOverlayText: 'Déposez un PNG, JPEG ou WebP pour le charger en mémoire',
@@ -171,6 +213,8 @@ const fr: Translations = {
   selectCoverLabel: (index) => `Sélectionner le masque n°${index}`,
   coverSummary: (index, colorLabel, x, y, w, h) => `n°${index} ${colorLabel} (${x}, ${y}, ${w}×${h})`,
   statusSummary: (w, h, format, count, zoomPct) => `${w}×${h} px • ${format} • ${count} masque${count <= 1 ? '' : 's'} • ${zoomPct}%`,
+  compareMetaStatus: (w, h, count, isSample) =>
+    `${w}×${h} px • ${count} masque${count <= 1 ? '' : 's'}${isSample ? ' (exemple)' : ''} • Avant / Après`,
   previewMetaStatus: (w, h, count) => `${w}×${h} px • ${count} masque${count <= 1 ? '' : 's'} opaque${count <= 1 ? '' : 's'} • PNG aplati • 0 métadonnée`,
   errorMessages: {
     EMPTY_FILE: () => 'Le fichier sélectionné est vide (0 octet). Choisissez une image PNG, JPEG ou WebP valide.',
@@ -182,7 +226,86 @@ const fr: Translations = {
   },
   invalidCoordsError: 'Saisissez des dimensions positives à l’intérieur de l’image.',
   exportSuccess: 'PNG aplati exporté sous pixelcover-redacted.png.',
-  languageLabel: 'EN',
+  sampleAppliedSuccess: '3 masques d’exemple appliqués dans l’éditeur.',
 };
 
-export const TRANSLATIONS: Record<Language, Translations> = { en, fr };
+const ar: Translations = {
+  dir: 'rtl',
+  appName: 'PixelCover',
+  offlineBadge: 'دون اتصال • في الذاكرة',
+  openImage: 'فتح',
+  loadDemo: 'عرض تجريبي',
+  clearImage: 'مسح',
+  exportPng: 'تصدير PNG',
+  undo: 'تراجع',
+  redo: 'إعادة',
+  toolMode: 'الأداة',
+  toolDraw: 'رسم',
+  toolMove: 'تحريك',
+  coverColor: 'لون الغطاء',
+  black: 'أسود',
+  white: 'أبيض',
+  zoomOut: 'تصغير',
+  zoomIn: 'تكبير',
+  zoomFit: 'ملاءمة',
+  zoomActual: '100%',
+  viewOriginal: 'العرض الأصلي',
+  viewCompare: 'قبل / بعد',
+  viewPreview: 'معاينة التصدير',
+  originalViewBadge: 'العرض الأصلي — ارسم الأغطية المعتمة أو حرّكها أو غيّر حجمها',
+  compareViewBadge: 'مقارنة تفاعلية — اسحب الفاصل للمقارنة بين الأصل وملف PNG المسطّح',
+  previewViewBadge: 'معاينة التصدير — ملف PNG مسطّح مطابق (0 بيانات وصفية)',
+  inspectorTitle: 'الإحداثيات والأغطية',
+  inspectorToggle: 'المفتش',
+  demoHintTitle: 'عرض تجريبي في 30 ثانية',
+  demoHintBody: 'ارسم 3 أغطية معتمة فوق البريد الوهمي ورمز الجهاز والمسار المحلي، أو افتح مقارنة قبل / بعد لمعاينة التنقيح.',
+  demoCompareBtn: 'مقارنة قبل / بعد',
+  applySampleCovers: 'تطبيق 3 أغطية تجريبية في المحرر',
+  compareBeforeBadge: 'قبل (الأصل)',
+  compareAfterBadge: 'بعد (PNG مسطّح)',
+  compareSliderLabel: 'موضع فاصل المقارنة بين قبل وبعد',
+  compareSampleNotice: 'تُظهر المقارنة 3 أغطية تجريبية مقترحة على لقطة العرض. طبّقها في المحرر لتعديلها أو تصديرها.',
+  compareActiveNotice: 'اسحب الفاصل أو استخدم مفاتيح الأسهم للتحقق من اللقطة الأصلية مقابل ملف PNG المنقّح.',
+  compareBeforeBtn: '0% قبل',
+  compareSplitBtn: '50% منتصف',
+  compareAfterBtn: '100% بعد',
+  dropPromptTitle: 'لا توجد صورة محمّلة',
+  dropPromptBody: 'افتح أو أسقط أو الصق (Ctrl/Cmd+V) صورة PNG أو JPEG أو WebP محلية، أو أعد تحميل العرض التجريبي.',
+  dropOverlayText: 'أسقط صورة PNG أو JPEG أو WebP لفتحها في الذاكرة',
+  coversHeading: 'الأغطية',
+  noCoversYet: 'اسحب فوق الصورة أو أدخل الإحداثيات أدناه لإضافة غطاء معتم.',
+  selectedCoverHeading: 'الغطاء المحدّد',
+  addByCoordsHeading: 'إضافة بالإحداثيات',
+  labelX: 'س (بكسل)',
+  labelY: 'ص (بكسل)',
+  labelW: 'العرض (بكسل)',
+  labelH: 'الارتفاع (بكسل)',
+  labelColor: 'اللون',
+  applyCoords: 'تطبيق',
+  addCoverBtn: 'إضافة غطاء',
+  deleteCover: 'حذف الغطاء',
+  shortcutsHeading: 'اختصارات لوحة المفاتيح',
+  shortcutsBody: 'D/V: رسم/تحريك • الأسهم: 1 بكسل • Shift+الأسهم: 10 بكسل • Alt+الأسهم: تغيير الحجم • B/W: اللون • P: معاينة • Ctrl/Cmd+Z/Y: تراجع/إعادة • Del: حذف',
+  previewNotice: 'ملف PNG مسطّح بنظام RGBA بالأبعاد الأصلية. يتم استبعاد الملف الأصلي والصور المصغرة والطبقات والبيانات الوصفية.',
+  imageCleared: 'تم مسح الصورة وإعادة ضبط السجل.',
+  canvasAriaLabel: 'لوحة تحرير تنقيح لقطة الشاشة',
+  selectCoverLabel: (index) => `تحديد الغطاء رقم ${index}`,
+  coverSummary: (index, colorLabel, x, y, w, h) => `#${index} ${colorLabel} (${x}, ${y}, ${w}×${h})`,
+  statusSummary: (w, h, format, count, zoomPct) => `${w}×${h} px • ${format} • ${count} غطاء • ${zoomPct}%`,
+  compareMetaStatus: (w, h, count, isSample) =>
+    `${w}×${h} px • ${count} ${isSample ? 'تجريبي ' : ''}غطاء • قبل / بعد`,
+  previewMetaStatus: (w, h, count) => `${w}×${h} px • ${count} غطاء معتم • PNG مسطّح • 0 بيانات وصفية`,
+  errorMessages: {
+    EMPTY_FILE: () => 'الملف المحدد فارغ (0 بايت). اختر صورة PNG أو JPEG أو WebP صالحة.',
+    UNSUPPORTED_TYPE: () => 'تنسيق الملف غير مدعوم. اختر صورة محلية بصيغة PNG أو JPEG أو WebP.',
+    FILE_TOO_LARGE: (d) => `حجم الملف كبير جداً (${d?.sizeMb ?? '?'} م.ب). الحد الأقصى المسموح به هو ${d?.maxMb ?? 25} م.ب.`,
+    DIMENSIONS_TOO_LARGE: (d) => `أبعاد الصورة (${d?.width ?? '?'}×${d?.height ?? '?'} بكسل) تتجاوز الحد الأقصى (${d?.maxDimension ?? 8192} بكسل).`,
+    TOO_MANY_PIXELS: (d) => `عدد وحدات البكسل (${d?.width ?? '?'}×${d?.height ?? '?'}) يتجاوز حد الذاكرة الآمن البالغ 36 ميجابكسل.`,
+    UNREADABLE_IMAGE: () => 'تعذّر فك ترميز هذه الصورة. قد يكون الملف تالفاً أو غير مكتمل.',
+  },
+  invalidCoordsError: 'أدخل أبعاداً موجبة داخل حدود الصورة.',
+  exportSuccess: 'تم تصدير ملف PNG المسطّح باسم pixelcover-redacted.png.',
+  sampleAppliedSuccess: 'تم تطبيق 3 أغطية تجريبية في المحرر.',
+};
+
+export const TRANSLATIONS: Record<Language, Translations> = { en, fr, ar };
