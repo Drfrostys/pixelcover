@@ -1,0 +1,72 @@
+# PixelCover
+
+An offline, in-memory screenshot redaction tool for preparing screenshots before posting GitHub issues and support requests.
+
+PixelCover runs entirely in your browser with zero uploads, zero cloud OCR, zero analytics, zero remote fonts, and zero background saving.
+
+## Before and After (Synthetic Example)
+
+The built-in 30-second demo loads an invented diagnostic screenshot containing a fictional email (`maya.lin@example.invalid`), a sample device code (`DEV-8492-K7Q1-DEMO`), and a fake local path (`/Users/demo/workspace/acme-cli/.env.local`). Covering those three items leaves the HTTP status, endpoint context, and stack trace intact for troubleshooting:
+
+| Before Redaction (Synthetic Demo) | After Export (Flattened PNG) |
+| --- | --- |
+| ![Synthetic screenshot before redaction](docs/example-before.png) | ![Flattened PNG after opaque black and white redaction](docs/example-after.png) |
+
+## Features
+
+- **In-memory local input**: Open a PNG, JPEG, or WebP via file picker, drag-and-drop, or a deliberate paste (`Ctrl/Cmd+V`). Clipboard contents are never inspected on startup.
+- **Input safety checks**: Validates file size (max 25 MiB), magic bytes, and pixel dimensions (max 8192 px per side, 36 MP total) before decoding, rejecting unreadable or unsupported files with a clear alert.
+- **Opaque pixel baking only**: Covers use pure opaque black (`#000000`) or white (`#FFFFFF`) written directly into RGBA pixels at original image dimensions — never reversible blur or pixelation.
+- **Outward rounding & clipping**: Drawn and resized rectangles map to original image pixels, round edges outward (`floor` on top/left, `ceil` on bottom/right), and clip cleanly to the image bounds.
+- **Clean flattened PNG export**: Exports a newly rendered PNG named `pixelcover-redacted.png`, stripping ancillary metadata chunks (`eXIf`, `tEXt`, `iTXt`, `zTXt`, `iCCP`, `pHYs`, `tIME`, etc.) and omitting original files, thumbnails, and layers.
+- **Clearly labeled views**: Switch between **Original View** (interactive editor with visible selection handles) and **Export Preview** (renders the exact flattened PNG bytes before saving).
+- **Accessible & responsive**: Supports mouse, touch, keyboard navigation (`D`/`V` draw/move, `[`/`]` cycle covers, `Arrow` 1 px nudge, `Shift+Arrow` 10 px nudge, `Alt+Arrow` resize, `B`/`W` color, `P` preview, `Ctrl/Cmd+Z`/`Y` undo/redo, `Delete` remove), numeric coordinate entry forms, and plain **English / French** UI labels.
+- **Clean memory reset**: Replacing or clearing an image resets undo/redo history and revokes all created `blob:` object URLs.
+
+## Offline Build and Usage
+
+Requirements: Node.js 22+ and npm.
+
+```bash
+npm install
+npm run build
+```
+
+This generates two offline-ready outputs in `dist/`:
+
+1. **Standalone single-file offline app**: `dist/pixelcover-offline.html`
+   Open `dist/pixelcover-offline.html` directly in a browser (`file://...`) with no local server and no internet connection.
+2. **Static web bundle**: `dist/index.html` and `dist/assets/`
+   Serve locally offline with `npm run preview` (binds `http://127.0.0.1:4173`) or any static HTTP server.
+
+For local development with hot reload:
+
+```bash
+npm run dev
+```
+
+## Build and Test Commands
+
+```bash
+# Typecheck + Vitest unit tests (geometry, pixel masking, PNG chunk sanitizer, validation, history, i18n)
+npm test
+
+# Production web build + standalone offline HTML bundle
+npm run build
+
+# End-to-end Playwright browser tests (desktop, HiDPI 2x scaling, offline file://, mobile touch,
+# zero network request assertion, artificial metadata stripping, and independent pngjs verification)
+npm run test:e2e
+```
+
+## Limitations and User Responsibility
+
+- **You choose what to cover and must inspect the exported result before sharing.** PixelCover does not perform automatic secret detection or OCR, and does **not** guarantee privacy.
+- Always check **Export Preview** and reopen the saved `pixelcover-redacted.png` if needed to confirm every sensitive token, username, path, QR code, reflection, or background detail is fully covered.
+- Input limits: maximum file size `25 MiB`, maximum side `8192 px`, maximum total pixels `36 MP` (`36,000,000` pixels).
+- Supported formats: `PNG`, `JPEG`, and `WebP`. Animated images flatten to the decoded frame.
+- PixelCover keeps processing inside your browser tab, but cannot isolate against third-party browser extensions, screen-sharing software, or OS-level tools running outside the page.
+
+## License
+
+[MIT](LICENSE)
